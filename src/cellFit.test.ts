@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { cellRatioOf, clampOffsets, coverPct, imgRatioOf } from './cellFit';
-import type { Photo } from './types';
+import {
+  cellRatioOf,
+  clampOffsets,
+  coverPct,
+  imgRatioOf,
+  swapCellStates,
+  swapCellsWithRefit,
+} from './cellFit';
+import type { CellState, LayoutCell, Photo } from './types';
+import { DEFAULT_FILTER } from './types';
 
 const photo = (w: number, h: number): Photo => ({
   id: 'p1',
@@ -71,5 +79,101 @@ describe('imgRatioOf', () => {
   it('falls back to 1 with no photo, so an empty cell still has usable maths', () => {
     expect(imgRatioOf(null)).toBe(1);
     expect(imgRatioOf(photo(1600, 0))).toBe(1);
+  });
+});
+
+const cellState = (over: Partial<CellState> = {}): CellState => ({
+  photoId: null,
+  scale: 1,
+  offsetX: 0,
+  offsetY: 0,
+  rotate: 0,
+  flipH: false,
+  flipV: false,
+  filter: { ...DEFAULT_FILTER },
+  border: null,
+  shadow: null,
+  ...over,
+});
+
+describe('swapCellStates', () => {
+  it('swaps the whole state, adjustments and decorations included', () => {
+    const a = cellState({
+      photoId: 'a',
+      scale: 1.8,
+      offsetX: 10,
+      filter: { ...DEFAULT_FILTER, grayscale: 1 },
+      border: { color: '#fff', width: 4 },
+      shadow: { color: '#000', x: 2, y: 2, blur: 6 },
+    });
+    const b = cellState({ photoId: 'b' });
+    const next = swapCellStates([a, b], 0, 1);
+    expect(next[0]).toEqual(b);
+    expect(next[1]).toEqual(a);
+  });
+
+  it('moves a photo into an empty cell and leaves the source empty', () => {
+    const a = cellState({ photoId: 'a', scale: 2 });
+    const empty = cellState();
+    const next = swapCellStates([a, empty], 0, 1);
+    expect(next[0].photoId).toBe(null);
+    expect(next[1].photoId).toBe('a');
+    expect(next[1].scale).toBe(2);
+  });
+
+  it('does not mutate the input array', () => {
+    const states = [cellState({ photoId: 'a' }), cellState({ photoId: 'b' })];
+    swapCellStates(states, 0, 1);
+    expect(states[0].photoId).toBe('a');
+  });
+
+  it('returns the array untouched for a no-op or out-of-range swap', () => {
+    const states = [cellState({ photoId: 'a' }), cellState({ photoId: 'b' })];
+    expect(swapCellStates(states, 1, 1)).toBe(states);
+    expect(swapCellStates(states, 0, 5)).toBe(states);
+    expect(swapCellStates(states, -1, 0)).toBe(states);
+  });
+});
+
+describe('swapCellsWithRefit', () => {
+  // Cell 0 is wide (2:1), cell 1 is tall (1:2), on a square canvas.
+  const cells: LayoutCell[] = [
+    { x: 0, y: 0, w: 100, h: 50 },
+    { x: 0, y: 50, w: 50, h: 100 },
+  ];
+  // Both photos are 2:1.
+  const ratioFor = () => 2;
+
+  it('clamps a pan offset that is illegal in the cell the photo lands in', () => {
+    // In the wide cell a 2:1 photo exactly fits → its offsetX must end up 0.
+    const states = [
+      cellState({ photoId: 'a', offsetX: 0 }),
+      cellState({ photoId: 'b', offsetX: 140 }),
+    ];
+    const next = swapCellsWithRefit(states, cells, 0, 1, 1080, 1080, ratioFor);
+    expect(next[0].photoId).toBe('b');
+    expect(next[0].offsetX).toBe(0);
+    expect(next[1].photoId).toBe('a');
+  });
+
+  it('keeps an offset that is still legal after the swap', () => {
+    // Tall cell (ratio 0.5) with a 2:1 photo → width 400%, limitX = 150.
+    const states = [
+      cellState({ photoId: 'a', offsetX: 100 }),
+      cellState({ photoId: 'b', offsetX: 0 }),
+    ];
+    const next = swapCellsWithRefit(states, cells, 0, 1, 1080, 1080, ratioFor);
+    expect(next[1].offsetX).toBe(100);
+  });
+
+  it('leaves empty cells alone', () => {
+    const states = [cellState({ photoId: 'a', offsetX: 40 }), cellState()];
+    const next = swapCellsWithRefit(states, cells, 0, 1, 1080, 1080, ratioFor);
+    expect(next[0]).toEqual(cellState());
+  });
+
+  it('returns the array untouched for a no-op swap', () => {
+    const states = [cellState({ photoId: 'a' }), cellState({ photoId: 'b' })];
+    expect(swapCellsWithRefit(states, cells, 1, 1, 1080, 1080, ratioFor)).toBe(states);
   });
 });

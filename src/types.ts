@@ -92,6 +92,18 @@ export const ASPECT_RATIOS: AspectRatio[] = [
   { id: '2:3', w: 2, h: 3 },
 ];
 
+/**
+ * Whether a canvas ratio counts as "this preset".
+ *
+ * The tolerance is relative because the preset buttons round to whole pixels:
+ * 16:9 of 1080 lands on 608 (not 607.5), which is off by 0.0015 in ratio terms —
+ * and by more on small canvases. 1% still leaves a wide margin between presets
+ * (the closest pair, 3:2 and 16:9, differ by 18%).
+ */
+export function ratioMatches(actual: number, preset: number): boolean {
+  return Math.abs(actual - preset) < preset * 0.01;
+}
+
 export type CanvasConfig = {
   width: number;
   height: number;

@@ -10,9 +10,29 @@ import { CellStylePanel } from './components/CellStylePanel';
 import { SizeInput } from './components/SizeInput';
 import { ShapeLayer } from './components/ShapeLayer';
 import { ShapePanel } from './components/ShapePanel';
-import { LAYOUTS, grid } from './layouts';
-import { ASPECT_RATIOS, DEFAULT_FILTER, FONT_FAMILIES, defaultShapeFor } from './types';
+import { grid } from './layouts';
+import {
+  ASPECT_RATIOS,
+  DEFAULT_FILTER,
+  FONT_FAMILIES,
+  defaultShapeFor,
+  ratioMatches,
+} from './types';
 import { applyResize, type ResizeDir } from './resize';
+import {
+  DEFAULT_CANVAS_CONFIG,
+  loadCanvasConfig,
+  loadCustomGrid,
+  loadLayout,
+  loadShapeStyle,
+  loadUseOriginalAlways,
+  saveCanvasConfig,
+  saveCustomGrid,
+  saveLayout,
+  saveShapeStyle,
+  saveUseOriginalAlways,
+} from './prefs';
+import type { ShapeStyle } from './prefs';
 import type {
   CanvasConfig,
   CellFilter,
@@ -31,12 +51,23 @@ const cloneLayout = (l: Layout): Layout => ({
   cells: l.cells.map((c) => ({ ...c })),
 });
 
+const PERSIST_DEBOUNCE_MS = 300;
+
+/** Persists `value` once it settles — sliders and cell drags fire on every pixel. */
+function usePersisted<T>(value: T, save: (v: T) => void) {
+  useEffect(() => {
+    const t = setTimeout(() => save(value), PERSIST_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [value, save]);
+}
+
 function CustomGridRow({ onApply }: { onApply: (cols: number, rows: number) => void }) {
-  const [cols, setCols] = useState('3');
-  const [rows, setRows] = useState('3');
+  const [cols, setCols] = useState(() => String(loadCustomGrid().cols));
+  const [rows, setRows] = useState(() => String(loadCustomGrid().rows));
   const apply = () => {
     const c = Math.max(1, Math.min(12, parseInt(cols, 10) || 1));
     const r = Math.max(1, Math.min(12, parseInt(rows, 10) || 1));
+    saveCustomGrid({ cols: c, rows: r });
     onApply(c, r);
   };
   return (
@@ -148,24 +179,21 @@ async function loadPhoto(file: File): Promise<Photo> {
 
 export default function App() {
   const [photos, setPhotos] = useState<Photo[]>([]);
-  const [layout, setLayout] = useState<Layout>(() => cloneLayout(LAYOUTS[5]));
+  const [layout, setLayout] = useState<Layout>(loadLayout);
   const [cellStates, setCellStates] = useState<CellState[]>(() =>
-    LAYOUTS[5].cells.map(() => ({ ...DEFAULT_CELL }))
+    layout.cells.map(() => ({ ...DEFAULT_CELL }))
   );
   const [selected, setSelected] = useState<number[]>([]);
   const primary: number | null = selected.length === 1 ? selected[0] : null;
-  const [config, setConfig] = useState<CanvasConfig>({
-    width: 1080,
-    height: 1080,
-    gap: 8,
-    radius: 6,
-    bg: '#ffffff',
-  });
+  const [config, setConfig] = useState<CanvasConfig>(loadCanvasConfig);
+  usePersisted(config, saveCanvasConfig);
+  usePersisted(layout, saveLayout);
   const [exporting, setExporting] = useState(false);
   const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(
     null
   );
-  const [useOriginalAlways, setUseOriginalAlways] = useState(false);
+  const [useOriginalAlways, setUseOriginalAlways] = useState(loadUseOriginalAlways);
+  usePersisted(useOriginalAlways, saveUseOriginalAlways);
   const [stageZoom, setStageZoom] = useState(1);
   const [texts, setTexts] = useState<TextItem[]>([]);
   const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
@@ -301,17 +329,7 @@ export default function App() {
     | { kind: 'shape'; item: ShapeItem }
     | null
   >(null);
-  const lastShapeStyleRef = useRef<{
-    fill: string | null;
-    stroke: string | null;
-    strokeWidth: number;
-    radius: number;
-  }>({
-    fill: '#6b8afd',
-    stroke: '#0e0f12',
-    strokeWidth: 6,
-    radius: 8,
-  });
+  const lastShapeStyleRef = useRef<ShapeStyle>(loadShapeStyle());
 
   const historyRef = useRef<{
     past: EditableState[];
@@ -802,6 +820,7 @@ export default function App() {
     if (patch.strokeWidth !== undefined)
       lastShapeStyleRef.current.strokeWidth = patch.strokeWidth;
     if (patch.radius !== undefined) lastShapeStyleRef.current.radius = patch.radius;
+    saveShapeStyle(lastShapeStyleRef.current);
   };
 
   const removeShape = (id: string) => {
@@ -1125,8 +1144,7 @@ export default function App() {
               <label>比例</label>
               <div className="aspect-row">
                 {ASPECT_RATIOS.map((r) => {
-                  const active =
-                    Math.abs(config.width / config.height - r.w / r.h) < 0.001;
+                  const active = ratioMatches(config.width / config.height, r.w / r.h);
                   return (
                     <button
                       key={r.id}
@@ -1176,6 +1194,16 @@ export default function App() {
                 style={{ gridColumn: '2 / -1' }}
               >
                 ⇆ 寬高互換
+              </button>
+            </div>
+            <div className="form-row">
+              <label>重設</label>
+              <button
+                className="btn"
+                onClick={() => setConfig({ ...DEFAULT_CANVAS_CONFIG })}
+                style={{ gridColumn: '2 / -1' }}
+              >
+                ↺ 回到預設畫布
               </button>
             </div>
             <div className="form-row">

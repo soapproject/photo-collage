@@ -41,10 +41,17 @@
 - 自訂寬高(64 ~ 8000 px)、寬高互換
 - 即時尺寸顯示
 - 圓角 / 間距 / 背景色
+- 一鍵「回到預設畫布」
 
 ### 工作流
 - **Undo / Redo**(Ctrl+Z / Ctrl+Y),100 步歷史,連續操作自動合併
+- **記住上次設定** — 畫布(比例 / 寬高 / 間距 / 圓角 / 背景)、版型(含手動拖過的格子幾何)、
+  自訂格線欄列、「全部顯示原圖」、圖形樣式,關掉重開直接接續,不用每次重調
 - **PNG 匯出** — 走 Tauri 存檔對話框,直接照畫布尺寸輸出
+
+> 設定存在 localStorage。Tauri 的 WebView2 以 bundle identifier 為 key 保留資料,
+> 所以桌面版重開也還在;`tauri dev` 與打包版是不同 origin,兩邊各自獨立。
+> 綁定當下照片的東西(濾鏡、邊框、陰影)刻意不記 — 重開後照片本來就不在了。
 
 ---
 
@@ -96,6 +103,8 @@ photo-collage/
 │  ├─ types.ts                   型別、字型、比例、濾鏡預設
 │  ├─ layouts.ts                 17 種預設版型
 │  ├─ resize.ts                  邊界 / 自由 resize 演算法
+│  ├─ prefs.ts                   localStorage 偏好設定(載入時驗證 + 範圍夾限)
+│  ├─ aspect.test.ts             畫布比例 chip 高亮容差的單元測試
 │  ├─ textStyle.ts               文字繪製順序規格(DOM / Canvas 共用)
 │  ├─ textStyle.test.ts          漸層角度、圖層順序、縮放的單元測試
 │  ├─ textPresets.ts             25 組文字樣式預設集

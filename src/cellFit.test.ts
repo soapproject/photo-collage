@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cellAtPoint,
   cellRatioOf,
   clampOffsets,
   coverPct,
@@ -175,5 +176,39 @@ describe('swapCellsWithRefit', () => {
   it('returns the array untouched for a no-op swap', () => {
     const states = [cellState({ photoId: 'a' }), cellState({ photoId: 'b' })];
     expect(swapCellsWithRefit(states, cells, 1, 1, 1080, 1080, ratioFor)).toBe(states);
+  });
+});
+
+describe('cellAtPoint', () => {
+  const quad: LayoutCell[] = [
+    { x: 0, y: 0, w: 50, h: 50 },
+    { x: 50, y: 0, w: 50, h: 50 },
+    { x: 0, y: 50, w: 50, h: 50 },
+    { x: 50, y: 50, w: 50, h: 50 },
+  ];
+
+  it('finds the cell containing the point', () => {
+    expect(cellAtPoint(quad, 25, 25)).toBe(0);
+    expect(cellAtPoint(quad, 75, 25)).toBe(1);
+    expect(cellAtPoint(quad, 25, 75)).toBe(2);
+    expect(cellAtPoint(quad, 75, 75)).toBe(3);
+  });
+
+  it('returns null outside the canvas', () => {
+    expect(cellAtPoint(quad, -5, 25)).toBe(null);
+    expect(cellAtPoint(quad, 25, 140)).toBe(null);
+  });
+
+  it('prefers the cell painted last, matching what the user sees on top', () => {
+    const overlapping: LayoutCell[] = [
+      { x: 0, y: 0, w: 100, h: 100 },
+      { x: 20, y: 20, w: 30, h: 30 },
+    ];
+    expect(cellAtPoint(overlapping, 30, 30)).toBe(1);
+    expect(cellAtPoint(overlapping, 80, 80)).toBe(0);
+  });
+
+  it('returns null for an empty layout', () => {
+    expect(cellAtPoint([], 50, 50)).toBe(null);
   });
 });

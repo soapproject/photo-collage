@@ -84,3 +84,16 @@ export function swapCellsWithRefit(
   swapped[j] = refit(j);
   return swapped;
 }
+
+/**
+ * The cell containing a point, in canvas-percentage coordinates.
+ * Scans back-to-front so overlapping cells resolve the way they paint:
+ * later cells render on top, so they win the hit.
+ */
+export function cellAtPoint(cells: LayoutCell[], px: number, py: number): number | null {
+  for (let i = cells.length - 1; i >= 0; i--) {
+    const c = cells[i];
+    if (px >= c.x && px <= c.x + c.w && py >= c.y && py <= c.y + c.h) return i;
+  }
+  return null;
+}

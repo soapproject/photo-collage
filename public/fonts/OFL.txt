@@ -1,0 +1,25 @@
+Bundled fonts / 內建字型
+========================
+
+All fonts in this directory are licensed under the
+SIL Open Font License, Version 1.1 — https://openfontlicense.org
+
+They are redistributed unmodified (the Latin faces are the upstream `latin`
+woff2 subsets published by Google Fonts).
+
+| File                  | Family          | Copyright                                              |
+|-----------------------|-----------------|--------------------------------------------------------|
+| anton.woff2           | Anton           | Copyright (c) Vernon Adams                              |
+| bebas-neue.woff2      | Bebas Neue      | Copyright (c) Ryoichi Tsunekawa, Dharma Type            |
+| alfa-slab-one.woff2   | Alfa Slab One   | Copyright (c) Jovanny Lemonad                           |
+| bungee.woff2          | Bungee          | Copyright (c) David Jonathan Ross                       |
+| righteous.woff2       | Righteous       | Copyright (c) Astigmatic (AOETI)                        |
+| lobster.woff2         | Lobster         | Copyright (c) Impallari Type                            |
+| pacifico.woff2        | Pacifico        | Copyright (c) Vernon Adams                              |
+| caveat.woff2          | Caveat          | Copyright (c) Impallari Type                            |
+| jf-openhuninn.ttf     | jf open 粉圓    | Copyright (c) justfont — https://github.com/justfont/open-huninn-font |
+
+The full OFL 1.1 text ships with each upstream project and applies to every
+file listed above. In short: you may use, study, modify and redistribute these
+fonts, including bundled with software, provided they are not sold on their own
+and any modified version is not released under the reserved font names.

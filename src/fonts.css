@@ -1,0 +1,81 @@
+/*
+ * Bundled display fonts. All SIL Open Font License 1.1 — see public/fonts/OFL.txt.
+ * Latin faces are the `latin` woff2 subset from Google Fonts (~13-50 KB each);
+ * jf open 粉圓 ships as the full TTF because it carries the CJK glyphs.
+ *
+ * font-display: block — a swap would let the first paint use a fallback metric,
+ * and the canvas exporter measures text with the real face, so a mid-flight swap
+ * would make the on-screen layout disagree with the exported PNG.
+ */
+
+@font-face {
+  font-family: 'Anton';
+  src: url('/fonts/anton.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Bebas Neue';
+  src: url('/fonts/bebas-neue.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Alfa Slab One';
+  src: url('/fonts/alfa-slab-one.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Bungee';
+  src: url('/fonts/bungee.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Righteous';
+  src: url('/fonts/righteous.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Lobster';
+  src: url('/fonts/lobster.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Pacifico';
+  src: url('/fonts/pacifico.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Caveat';
+  src: url('/fonts/caveat.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'jf open huninn';
+  src: url('/fonts/jf-openhuninn.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}

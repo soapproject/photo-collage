@@ -106,6 +106,20 @@ export type TextStroke = { color: string; width: number };
 export type TextShadow = { color: string; x: number; y: number; blur: number };
 export type TextBackground = { color: string; padding: number; radius: number };
 
+/** Linear gradient fill. `angle` uses the CSS convention: 0 = to top, clockwise. */
+export type TextGradient = {
+  angle: number;
+  stops: { color: string; at: number }[];
+};
+
+/** Fake-3D depth: the glyph is re-filled `depth` times along `angle`. */
+export type TextExtrude = {
+  color: string;
+  depth: number;
+  /** Degrees clockwise from east: 0 = right, 45 = down-right, 90 = down. */
+  angle: number;
+};
+
 export type TextItem = {
   id: string;
   text: string;
@@ -121,25 +135,78 @@ export type TextItem = {
   lineHeight: number;
   rotation: number;
   opacity: number;
-  stroke: TextStroke | null;
+  /** Ordered inner-to-outer; empty means no outline. */
+  strokes: TextStroke[];
+  gradient: TextGradient | null;
+  extrude: TextExtrude | null;
   shadow: TextShadow | null;
   background: TextBackground | null;
 };
 
-export const FONT_FAMILIES: { id: string; label: string; stack: string }[] = [
-  { id: 'sans', label: '系統 Sans', stack: 'system-ui, "Segoe UI", "Microsoft JhengHei UI", sans-serif' },
-  { id: 'serif', label: '系統 Serif', stack: 'Cambria, "Times New Roman", "PMingLiU", serif' },
-  { id: 'mono', label: '等寬', stack: 'Consolas, "Courier New", monospace' },
-  { id: 'jhenghei', label: '微軟正黑體', stack: '"Microsoft JhengHei", "Microsoft JhengHei UI", sans-serif' },
-  { id: 'mingliu', label: '新細明體', stack: '"PMingLiU", "MingLiU", "Noto Serif CJK TC", serif' },
-  { id: 'kai', label: '標楷體', stack: '"DFKai-SB", "BiauKai", "Kaiti TC", serif' },
-  { id: 'segoe', label: 'Segoe UI', stack: '"Segoe UI Variable", "Segoe UI", sans-serif' },
-  { id: 'georgia', label: 'Georgia', stack: 'Georgia, serif' },
-  { id: 'impact', label: 'Impact', stack: 'Impact, "Arial Black", sans-serif' },
-  { id: 'comic', label: 'Comic Sans MS', stack: '"Comic Sans MS", cursive' },
-  { id: 'verdana', label: 'Verdana', stack: 'Verdana, Geneva, sans-serif' },
-  { id: 'trebuchet', label: 'Trebuchet MS', stack: '"Trebuchet MS", sans-serif' },
+/**
+ * The part of a TextItem a style preset controls.
+ *
+ * Deliberately excludes fontSize / align / rotation / opacity / x / y / text so
+ * applying a preset never undoes the size, placement or angle the user set.
+ */
+export type TextStyleSpec = Pick<
+  TextItem,
+  | 'fontFamily'
+  | 'fontWeight'
+  | 'italic'
+  | 'letterSpacing'
+  | 'color'
+  | 'gradient'
+  | 'strokes'
+  | 'shadow'
+  | 'extrude'
+  | 'background'
+>;
+
+export type FontGroup = '系統' | '展示' | '手寫';
+
+export type FontFamilyDef = {
+  id: string;
+  label: string;
+  stack: string;
+  group: FontGroup;
+  /** Bundled faces only cover Latin unless noted, so the CJK fallback matters. */
+  bundled?: boolean;
+};
+
+/** Appended to every bundled Latin face so Chinese text still renders. */
+const CJK_FALLBACK = '"jf open huninn", "Microsoft JhengHei", sans-serif';
+
+export const FONT_FAMILIES: FontFamilyDef[] = [
+  { id: 'sans', label: '系統 Sans', group: '系統', stack: 'system-ui, "Segoe UI", "Microsoft JhengHei UI", sans-serif' },
+  { id: 'serif', label: '系統 Serif', group: '系統', stack: 'Cambria, "Times New Roman", "PMingLiU", serif' },
+  { id: 'mono', label: '等寬', group: '系統', stack: 'Consolas, "Courier New", monospace' },
+  { id: 'jhenghei', label: '微軟正黑體', group: '系統', stack: '"Microsoft JhengHei", "Microsoft JhengHei UI", sans-serif' },
+  { id: 'mingliu', label: '新細明體', group: '系統', stack: '"PMingLiU", "MingLiU", "Noto Serif CJK TC", serif' },
+  { id: 'kai', label: '標楷體', group: '系統', stack: '"DFKai-SB", "BiauKai", "Kaiti TC", serif' },
+  { id: 'segoe', label: 'Segoe UI', group: '系統', stack: '"Segoe UI Variable", "Segoe UI", sans-serif' },
+  { id: 'georgia', label: 'Georgia', group: '系統', stack: 'Georgia, serif' },
+  { id: 'impact', label: 'Impact', group: '系統', stack: 'Impact, "Arial Black", sans-serif' },
+  { id: 'verdana', label: 'Verdana', group: '系統', stack: 'Verdana, Geneva, sans-serif' },
+  { id: 'trebuchet', label: 'Trebuchet MS', group: '系統', stack: '"Trebuchet MS", sans-serif' },
+
+  { id: 'huninn', label: '粉圓體', group: '展示', bundled: true, stack: `"jf open huninn", "Microsoft JhengHei", sans-serif` },
+  { id: 'anton', label: 'Anton 特粗', group: '展示', bundled: true, stack: `Anton, ${CJK_FALLBACK}` },
+  { id: 'bebas', label: 'Bebas 窄體', group: '展示', bundled: true, stack: `"Bebas Neue", ${CJK_FALLBACK}` },
+  { id: 'alfaslab', label: 'Alfa Slab 粗襯線', group: '展示', bundled: true, stack: `"Alfa Slab One", ${CJK_FALLBACK}` },
+  { id: 'bungee', label: 'Bungee 招牌體', group: '展示', bundled: true, stack: `Bungee, ${CJK_FALLBACK}` },
+  { id: 'righteous', label: 'Righteous 復古', group: '展示', bundled: true, stack: `Righteous, ${CJK_FALLBACK}` },
+
+  { id: 'lobster', label: 'Lobster 手寫', group: '手寫', bundled: true, stack: `Lobster, ${CJK_FALLBACK}` },
+  { id: 'pacifico', label: 'Pacifico 圓筆', group: '手寫', bundled: true, stack: `Pacifico, ${CJK_FALLBACK}` },
+  { id: 'caveat', label: 'Caveat 隨筆', group: '手寫', bundled: true, stack: `Caveat, ${CJK_FALLBACK}` },
+  { id: 'comic', label: 'Comic Sans MS', group: '手寫', stack: '"Comic Sans MS", cursive' },
 ];
+
+export const FONT_GROUPS: FontGroup[] = ['系統', '展示', '手寫'];
+
+const fontByLabel = new Map(FONT_FAMILIES.map((f) => [f.id, f.stack]));
+export const fontStack = (id: string): string => fontByLabel.get(id) ?? FONT_FAMILIES[0].stack;
 
 export const FONT_WEIGHTS = [300, 400, 500, 600, 700, 800, 900];
 

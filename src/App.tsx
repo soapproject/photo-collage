@@ -22,6 +22,7 @@ import type {
   ShapeItem,
   ShapeKind,
   TextItem,
+  TextStyleSpec,
 } from './types';
 import './styles.css';
 
@@ -726,7 +727,7 @@ export default function App() {
     return { xs: Array.from(xs), ys: Array.from(ys) };
   }, [layout]);
 
-  const addText = () => {
+  const addText = (style?: TextStyleSpec) => {
     const id = newId();
     const item: TextItem = {
       id,
@@ -743,13 +744,28 @@ export default function App() {
       lineHeight: 1.2,
       rotation: 0,
       opacity: 1,
-      stroke: null,
+      strokes: [],
+      gradient: null,
+      extrude: null,
       shadow: { color: 'rgba(0,0,0,0.5)', x: 0, y: 4, blur: 10 },
       background: null,
+      ...style,
     };
     setTexts((ts) => [...ts, item]);
     setSelectedTextId(id);
     setSelected([]);
+  };
+
+  /**
+   * A preset applies to the selected text, or creates one when nothing is
+   * selected — so the thumbnail wall doubles as the "add text" entry point.
+   */
+  const applyTextPreset = (style: TextStyleSpec) => {
+    if (selectedTextId && texts.some((t) => t.id === selectedTextId)) {
+      updateText(selectedTextId, { ...style });
+    } else {
+      addText(style);
+    }
   };
 
   const updateText = (id: string, patch: Partial<TextItem>) => {
@@ -1064,7 +1080,8 @@ export default function App() {
             <TextPanel
               items={texts}
               selectedId={selectedTextId}
-              onAdd={addText}
+              onAdd={() => addText()}
+              onApplyPreset={applyTextPreset}
               onSelect={(id) => {
                 setSelectedTextId(id);
                 setSelected([]);

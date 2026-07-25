@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { TextItem } from '../types';
+import { TextPaint } from './TextPaint';
 
 type Props = {
   item: TextItem;
@@ -110,6 +111,9 @@ export function TextLayer({
     document.body.style.cursor = 'grabbing';
   };
 
+  // Layout-affecting properties live on the wrapper; every paint layer inherits
+  // them so the stacked copies line up exactly. Colour, stroke and shadow are
+  // deliberately NOT set here — they belong to the individual layers.
   const baseStyle: React.CSSProperties = {
     position: 'absolute',
     left: `${item.x}%`,
@@ -118,7 +122,6 @@ export function TextLayer({
     transformOrigin: 'center center',
     cursor: editing ? 'text' : 'move',
     opacity: item.opacity,
-    color: item.color,
     fontFamily: item.fontFamily,
     fontSize: item.fontSize,
     fontWeight: item.fontWeight,
@@ -132,13 +135,9 @@ export function TextLayer({
     padding: item.background ? item.background.padding : 0,
     background: item.background ? item.background.color : 'transparent',
     borderRadius: item.background ? item.background.radius : 0,
-    textShadow: item.shadow
-      ? `${item.shadow.x}px ${item.shadow.y}px ${item.shadow.blur}px ${item.shadow.color}`
-      : 'none',
-    WebkitTextStroke: item.stroke ? `${item.stroke.width}px ${item.stroke.color}` : undefined,
-    paintOrder: 'stroke fill',
     outline: selected ? '2px dashed rgba(107, 138, 253, 0.9)' : 'none',
     outlineOffset: 2,
+    ...(editing ? { color: item.color } : null),
   };
 
   return (
@@ -185,7 +184,7 @@ export function TextLayer({
           }}
         />
       ) : (
-        item.text || ' '
+        <TextPaint item={item} />
       )}
       {selected && !editing && (
         <div className="rotate-anchor">

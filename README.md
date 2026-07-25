@@ -22,12 +22,19 @@
 - **自由版型編輯**:加格子、刪格子、拖曳格子邊界調整比例、整格自由移動
 - 拖曳邊界時自動 snap 到對齊輔助線(畫布中心 / 邊緣 / 其他格邊緣)
 
-### 文字
+### 文字 / 藝術字
+- **25 組樣式預設集** — 縮圖牆直接點就套用(沒選文字時點=新增一段已套好樣式的文字)
 - 多文字圖層,雙擊原地編輯
-- 12 種 Win11 字型(微軟正黑體、新細明體、標楷體、Segoe、Impact 等)
+- **21 種字型**,分成三組:
+  - 系統(微軟正黑體、新細明體、標楷體、Segoe、Impact…)
+  - 展示 — 內建 OFL 開源字型:粉圓體(中文)、Anton、Bebas Neue、Alfa Slab One、Bungee、Righteous
+  - 手寫 — Lobster、Pacifico、Caveat、Comic Sans
 - 完整樣式:大小、粗細、斜體、顏色、對齊、字距、行高、旋轉、透明度
-- 外框、陰影、底色條
+- 效果:**漸層填色**(雙色 + 角度)、**多重描邊**(最多兩圈)、**立體浮雕**(顏色 / 厚度 / 方向)、陰影 / 發光、底色條
 - 移至前 / 後、Delete 刪除
+
+> 預覽(DOM)與匯出(Canvas)是兩套渲染,共用 `src/textStyle.ts` 的繪製順序規格,
+> 漸層角度換算有單元測試(`npm test`)釘住,避免「預覽好看、匯出跑掉」。
 
 ### 畫布
 - 7 種比例(1:1 / 4:3 / 3:4 / 16:9 / 9:16 / 3:2 / 2:3)
@@ -89,6 +96,10 @@ photo-collage/
 │  ├─ types.ts                   型別、字型、比例、濾鏡預設
 │  ├─ layouts.ts                 17 種預設版型
 │  ├─ resize.ts                  邊界 / 自由 resize 演算法
+│  ├─ textStyle.ts               文字繪製順序規格(DOM / Canvas 共用)
+│  ├─ textStyle.test.ts          漸層角度、圖層順序、縮放的單元測試
+│  ├─ textPresets.ts             25 組文字樣式預設集
+│  ├─ fonts.css                  內建 OFL 字型的 @font-face
 │  ├─ exportCanvas.ts            Canvas 匯出器(照片 / 變形 / 文字)
 │  └─ components/
 │     ├─ PhotoCell.tsx           單格 pan/zoom/crop/旋轉/翻轉/resize
@@ -96,7 +107,8 @@ photo-collage/
 │     ├─ FilterPanel.tsx         濾鏡(預設 + 滑桿)
 │     ├─ CellStylePanel.tsx      邊框 + 陰影
 │     ├─ TextLayer.tsx           文字圖層(拖曳 + 編輯)
-│     ├─ TextPanel.tsx           文字編輯器
+│     ├─ TextPaint.tsx           文字效果 DOM 渲染(畫布圖層與縮圖共用)
+│     ├─ TextPanel.tsx           文字編輯器 + 樣式預設集縮圖牆
 │     └─ Dropzone.tsx            初始拖拉區
 ├─ src-tauri/                    Rust + Tauri 設定
 │  ├─ Cargo.toml
@@ -105,7 +117,9 @@ photo-collage/
 │  └─ src/
 │     ├─ main.rs
 │     └─ lib.rs                  save_png 命令
-└─ public/favicon.svg            Tab icon (master,也是 Tauri icon 的源檔)
+├─ public/
+│  ├─ favicon.svg                Tab icon (master,也是 Tauri icon 的源檔)
+│  └─ fonts/                     內建 OFL 字型 + OFL.txt 授權說明
 ```
 
 ---
@@ -127,3 +141,5 @@ rm icon-1024.png
 ## 📜 License
 
 MIT
+
+內建字型另循 **SIL Open Font License 1.1** — 清單與版權聲明見 `public/fonts/OFL.txt`。

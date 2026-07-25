@@ -1,4 +1,6 @@
-import type { ShapeItem, TextItem } from './types';
+import type { ShapeItem, TextItem, TextShadow } from './types';
+import { gradientEndpoints, sortedStops, textPaintLayers } from './textStyle';
+import type { TextFillSpec } from './textStyle';
 
 function parseTransform(str: string): { rotate: number; flipH: boolean; flipV: boolean } {
   let rotate = 0;
@@ -294,14 +296,12 @@ function drawTextItem(
     ctx.fill();
   }
 
-  const hasStroke = !!item.stroke;
-  const applyShadow = () => {
-    if (item.shadow) {
-      ctx.shadowColor = item.shadow.color;
-      ctx.shadowOffsetX = item.shadow.x;
-      ctx.shadowOffsetY = item.shadow.y;
-      ctx.shadowBlur = item.shadow.blur;
-    }
+  const applyShadow = (s: TextShadow | null) => {
+    if (!s) return;
+    ctx.shadowColor = s.color;
+    ctx.shadowOffsetX = s.x;
+    ctx.shadowOffsetY = s.y;
+    ctx.shadowBlur = s.blur;
   };
   const clearShadow = () => {
     ctx.shadowColor = 'transparent';
@@ -310,30 +310,54 @@ function drawTextItem(
     ctx.shadowBlur = 0;
   };
 
-  lines.forEach((line, i) => {
-    if (!line) return;
-    let lx = 0;
-    if (item.align === 'center') lx = (totalWidth - lineWidths[i]) / 2;
-    else if (item.align === 'right') lx = totalWidth - lineWidths[i];
-    const ly = i * lineHeight;
-
-    if (hasStroke) {
-      applyShadow();
-      ctx.strokeStyle = item.stroke!.color;
-      ctx.lineWidth = item.stroke!.width;
-      ctx.lineJoin = 'round';
-      ctx.miterLimit = 2;
-      ctx.strokeText(line, lx, ly);
-      clearShadow();
-      ctx.fillStyle = item.color;
-      ctx.fillText(line, lx, ly);
-    } else {
-      applyShadow();
-      ctx.fillStyle = item.color;
-      ctx.fillText(line, lx, ly);
-      clearShadow();
+  // The context is translated so (0,0) is the top-left of the text content box,
+  // which is also the box the DOM renderer uses for background-clip, so the
+  // gradient lines up in both renderers.
+  const fillStyleFor = (fill: TextFillSpec): string | CanvasGradient => {
+    if (fill.kind === 'solid') return fill.color;
+    const { x0, y0, x1, y1 } = gradientEndpoints(fill.gradient.angle, totalWidth, totalHeight);
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    for (const s of sortedStops(fill.gradient)) {
+      g.addColorStop(Math.min(1, Math.max(0, s.at)), s.color);
     }
-  });
+    return g;
+  };
+
+  const lineX = (i: number) => {
+    if (item.align === 'center') return (totalWidth - lineWidths[i]) / 2;
+    if (item.align === 'right') return totalWidth - lineWidths[i];
+    return 0;
+  };
+
+  for (const layer of textPaintLayers(item)) {
+    lines.forEach((line, i) => {
+      if (!line) return;
+      const lx = lineX(i);
+      const ly = i * lineHeight;
+
+      if (layer.role === 'extrude') {
+        ctx.fillStyle = layer.color;
+        for (const o of layer.offsets) ctx.fillText(line, lx + o.x, ly + o.y);
+        return;
+      }
+
+      if (layer.role === 'stroke') {
+        applyShadow(layer.shadow);
+        ctx.strokeStyle = layer.color;
+        ctx.lineWidth = layer.width;
+        ctx.lineJoin = 'round';
+        ctx.miterLimit = 2;
+        ctx.strokeText(line, lx, ly);
+        clearShadow();
+        return;
+      }
+
+      applyShadow(layer.shadow);
+      ctx.fillStyle = fillStyleFor(layer.fill);
+      ctx.fillText(line, lx, ly);
+      clearShadow();
+    });
+  }
 
   ctx.restore();
 }

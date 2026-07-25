@@ -495,6 +495,44 @@
   cursor: grabbing;
 }
 
+/* swap handle (next to the move handle) */
+.cell-swap-btn {
+  position: absolute;
+  top: 6px;
+  left: 38px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(15, 16, 20, 0.85);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1;
+  cursor: grab;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cell-swap-btn:hover {
+  background: rgba(155, 107, 253, 0.6);
+  color: white;
+}
+.cell-swap-btn:active {
+  cursor: grabbing;
+}
+
+/* swap drag feedback — purple, to read apart from blue selection and dashed file-drop */
+.cell.is-swap-source {
+  opacity: 0.45;
+}
+.cell.is-swap-target {
+  outline: 3px solid var(--accent-2);
+  outline-offset: -3px;
+  background: rgba(155, 107, 253, 0.22);
+}
+
 /* edge resize handles */
 .cell-handle {
   position: absolute;

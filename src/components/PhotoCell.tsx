@@ -17,10 +17,13 @@ type Props = {
   onAddPhoto: () => void;
   onResizeStart: (dir: ResizeDir, e: React.PointerEvent) => void;
   onMoveStart: (e: React.PointerEvent) => void;
+  onSwapStart: (e: React.PointerEvent) => void;
   onDropFiles: (files: File[]) => void;
   canvasW: number;
   canvasH: number;
   useFullSrc?: boolean;
+  swapSource?: boolean;
+  swapTarget?: boolean;
 };
 
 const MIN_SCALE = 1;
@@ -41,10 +44,13 @@ export function PhotoCell({
   onAddPhoto,
   onResizeStart,
   onMoveStart,
+  onSwapStart,
   onDropFiles,
   canvasW,
   canvasH,
   useFullSrc,
+  swapSource,
+  swapTarget,
 }: Props) {
   const hasRightLine = cell.x + cell.w < 99.9;
   const hasBottomLine = cell.y + cell.h < 99.9;
@@ -141,7 +147,7 @@ export function PhotoCell({
       ref={elRef}
       className={`cell ${selected ? 'is-selected' : ''} ${photo ? 'has-photo' : 'empty'} ${
         dropHover ? 'is-drop-hover' : ''
-      }`}
+      } ${swapSource ? 'is-swap-source' : ''} ${swapTarget ? 'is-swap-target' : ''}`}
       style={cellStyle}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -292,6 +298,20 @@ export function PhotoCell({
           title="拖曳移動格子"
         >
           ✥
+        </button>
+      )}
+
+      {selected && (
+        <button
+          type="button"
+          className="cell-swap-btn"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            onSwapStart(e);
+          }}
+          title="拖到另一格互換內容"
+        >
+          ⇄
         </button>
       )}
 

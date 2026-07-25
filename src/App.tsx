@@ -11,6 +11,7 @@ import { SizeInput } from './components/SizeInput';
 import { ShapeLayer } from './components/ShapeLayer';
 import { ShapePanel } from './components/ShapePanel';
 import { grid } from './layouts';
+import { cellAtPoint, imgRatioOf, swapCellsWithRefit } from './cellFit';
 import {
   ASPECT_RATIOS,
   DEFAULT_FILTER,
@@ -184,6 +185,8 @@ export default function App() {
     layout.cells.map(() => ({ ...DEFAULT_CELL }))
   );
   const [selected, setSelected] = useState<number[]>([]);
+  // 互換拖曳進行中：from = 來源格，over = 目前游標下的目標格（null = 沒有有效目標）
+  const [swapDrag, setSwapDrag] = useState<{ from: number; over: number | null } | null>(null);
   const primary: number | null = selected.length === 1 ? selected[0] : null;
   const [config, setConfig] = useState<CanvasConfig>(loadCanvasConfig);
   usePersisted(config, saveCanvasConfig);
@@ -730,6 +733,46 @@ export default function App() {
   };
 
   const photoMap = useMemo(() => new Map(photos.map((p) => [p.id, p])), [photos]);
+
+  const swapCells = (i: number, j: number) => {
+    setCellStates((cs) =>
+      swapCellsWithRefit(cs, layout.cells, i, j, config.width, config.height, (photoId) =>
+        imgRatioOf(photoId ? photoMap.get(photoId) ?? null : null)
+      )
+    );
+    // 選取跟著照片走：使用者剛把內容丟到目標格，注意力也在那裡。
+    setSelected([j]);
+  };
+
+  const startCellSwap = (idx: number, e: React.PointerEvent) => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    e.preventDefault();
+    e.stopPropagation();
+    // 拖曳期間版面不會變，先固定一份幾何供命中測試使用。
+    const cells = layout.cells.map((c) => ({ ...c }));
+    let over: number | null = null;
+    setSwapDrag({ from: idx, over: null });
+    const onMove = (ev: PointerEvent) => {
+      const rect = stage.getBoundingClientRect();
+      const px = ((ev.clientX - rect.left) / rect.width) * 100;
+      const py = ((ev.clientY - rect.top) / rect.height) * 100;
+      const hit = cellAtPoint(cells, px, py);
+      over = hit === idx ? null : hit;
+      setSwapDrag({ from: idx, over });
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      document.body.style.cursor = '';
+      setSwapDrag(null);
+      if (over != null) swapCells(idx, over);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    // eslint-disable-next-line react-hooks/immutability -- imperative drag-cursor feedback in a pointer handler
+    document.body.style.cursor = 'grabbing';
+  };
 
   const snapTargets = useMemo(() => {
     const xs = new Set<number>([0, 50, 100]);
@@ -1330,10 +1373,13 @@ export default function App() {
                       onAddPhoto={() => requestPhotoForCell(i)}
                       onResizeStart={(dir, e) => startResize(i, dir, e)}
                       onMoveStart={(e) => startCellMove(i, e)}
+                      onSwapStart={(e) => startCellSwap(i, e)}
                       onDropFiles={(files) => dropFilesIntoCell(i, files)}
                       canvasW={config.width}
                       canvasH={config.height}
                       useFullSrc={useOriginalAlways || primary === i}
+                      swapSource={swapDrag?.from === i}
+                      swapTarget={swapDrag?.over === i}
                     />
                   );
                 })}

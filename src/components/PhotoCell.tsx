@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { cellRatioOf, clampOffsets, coverPct, imgRatioOf } from '../cellFit';
 import { filterToCss } from '../types';
 import type { CellState, LayoutCell, Photo } from '../types';
 import type { ResizeDir } from '../resize';
@@ -26,29 +27,6 @@ const MIN_SCALE = 1;
 const MAX_SCALE = 5;
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-
-// Element size (% of cell) needed to cover-fill the cell at a given zoom.
-// The overflow axis expands per the image/cell aspect-ratio mismatch, so the
-// photo can be panned along that axis even at scale 1 (no zoom required).
-const coverPct = (scale: number, imgRatio: number, cellRatio: number) => {
-  if (imgRatio >= cellRatio) {
-    return { w: 100 * scale * (imgRatio / cellRatio), h: 100 * scale };
-  }
-  return { w: 100 * scale, h: 100 * scale * (cellRatio / imgRatio) };
-};
-
-const clampOffsets = (
-  scale: number,
-  x: number,
-  y: number,
-  imgRatio: number,
-  cellRatio: number
-) => {
-  const { w, h } = coverPct(scale, imgRatio, cellRatio);
-  const limitX = Math.max(0, (w - 100) / 2);
-  const limitY = Math.max(0, (h - 100) / 2);
-  return { x: clamp(x, -limitX, limitX), y: clamp(y, -limitY, limitY) };
-};
 
 export function PhotoCell({
   cell,
@@ -84,9 +62,8 @@ export function PhotoCell({
     height: number;
   } | null>(null);
 
-  const imgRatio =
-    photo && photo.naturalHeight > 0 ? photo.naturalWidth / photo.naturalHeight : 1;
-  const cellRatio = (cell.w / cell.h) * (canvasW / canvasH);
+  const imgRatio = imgRatioOf(photo);
+  const cellRatio = cellRatioOf(cell, canvasW, canvasH);
   const { w: imgW, h: imgH } = coverPct(state.scale, imgRatio, cellRatio);
 
   useEffect(() => {

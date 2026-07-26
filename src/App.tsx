@@ -333,6 +333,9 @@ export default function App() {
     | null
   >(null);
   const lastShapeStyleRef = useRef<ShapeStyle>(loadShapeStyle());
+  // 互換拖曳結束時置 true,讓緊接著在 .stage-area 上發生的那次 click(放開在灰邊)
+  // 消耗掉這個旗標、不清空選取——pointerdown 的 preventDefault 擋不掉相容性 click。
+  const swapJustEndedRef = useRef(false);
 
   const historyRef = useRef<{
     past: EditableState[];
@@ -734,14 +737,22 @@ export default function App() {
 
   const photoMap = useMemo(() => new Map(photos.map((p) => [p.id, p])), [photos]);
 
+  // swapCells / startCellSwap 定義在 photoMap 之後，沒有跟其他拖曳起手式
+  // （startCellMove / startResize）放在一起，是因為它們要用到 photoMap，
+  // 而 React Compiler 的 preserve-manual-memoization 規則不允許往前引用它。
+  // 搬回去會直接撞 lint，別再搬。
   const swapCells = (i: number, j: number) => {
     setCellStates((cs) =>
       swapCellsWithRefit(cs, layout.cells, i, j, config.width, config.height, (photoId) =>
-        imgRatioOf(photoId ? photoMap.get(photoId) ?? null : null)
+        imgRatioOf(photoMap.get(photoId!) ?? null)
       )
     );
     // 選取跟著照片走：使用者剛把內容丟到目標格，注意力也在那裡。
-    setSelected([j]);
+    // over 是拖曳開始時凍結的幾何算出來的索引，拖曳途中 Ctrl+Z 可能讓格子變少，
+    // 這裡要重新驗證 j 仍落在目前範圍內，無效就維持原本選取不動。
+    if (j >= 0 && j < cellStates.length && j < layout.cells.length) {
+      setSelected([j]);
+    }
   };
 
   const startCellSwap = (idx: number, e: React.PointerEvent) => {
@@ -751,9 +762,21 @@ export default function App() {
     e.stopPropagation();
     // 拖曳期間版面不會變，先固定一份幾何供命中測試使用。
     const cells = layout.cells.map((c) => ({ ...c }));
+    const pointerId = e.pointerId;
     let over: number | null = null;
     setSwapDrag({ from: idx, over: null });
+    // 提交路徑（onUp）跟取消路徑（onCancel）共用同一份收尾，避免兩邊各自
+    // 移除監聽器而漏刪、或漏還原游標——狀態要不要變只由呼叫端決定。
+    const teardown = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      document.body.style.cursor = '';
+      setSwapDrag(null);
+      swapJustEndedRef.current = true;
+    };
     const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
       const rect = stage.getBoundingClientRect();
       const px = ((ev.clientX - rect.left) / rect.width) * 100;
       const py = ((ev.clientY - rect.top) / rect.height) * 100;
@@ -761,15 +784,21 @@ export default function App() {
       over = hit === idx ? null : hit;
       setSwapDrag({ from: idx, over });
     };
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      document.body.style.cursor = '';
-      setSwapDrag(null);
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      teardown();
       if (over != null) swapCells(idx, over);
+    };
+    // pointer 串流被打斷（alt-tab、系統對話框搶走 capture、觸控手勢接管）時只會
+    // 收到 pointercancel、收不到 pointerup——沒有這個監聽器，swapDrag 會卡死，
+    // 下一次任意 pointerup 都會誤觸這次沒完成的互換。
+    const onCancel = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      teardown();
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
     // eslint-disable-next-line react-hooks/immutability -- imperative drag-cursor feedback in a pointer handler
     document.body.style.cursor = 'grabbing';
   };
@@ -1319,6 +1348,13 @@ export default function App() {
           onDragOver={(e) => e.preventDefault()}
           onDrop={onStageDrop}
           onClick={(e) => {
+            // pointerdown 的 preventDefault 擋不掉相容性 click；放開 ⇄ 在灰邊
+            // 時這裡會收到一次 target === currentTarget 的 click，得吃掉它，
+            // 否則使用者瞄準格子沒中，來源格反而被取消選取。
+            if (swapJustEndedRef.current) {
+              swapJustEndedRef.current = false;
+              return;
+            }
             if (e.target === e.currentTarget) {
               setSelected([]);
               setSelectedTextId(null);

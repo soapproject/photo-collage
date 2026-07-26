@@ -137,10 +137,10 @@ describe('swapCellStates', () => {
 });
 
 describe('swapCellsWithRefit', () => {
-  // Cell 0 is wide (2:1), cell 1 is tall (1:2), on a square canvas.
+  // Cell 0 is wide (2:1), cell 1 is tall (1:2), stacked to fit the canvas.
   const cells: LayoutCell[] = [
     { x: 0, y: 0, w: 100, h: 50 },
-    { x: 0, y: 50, w: 50, h: 100 },
+    { x: 0, y: 50, w: 25, h: 50 },
   ];
   // Both photos are 2:1.
   const ratioFor = () => 2;
@@ -210,5 +210,15 @@ describe('cellAtPoint', () => {
 
   it('returns null for an empty layout', () => {
     expect(cellAtPoint([], 50, 50)).toBe(null);
+  });
+
+  it('resolves a point on a shared border to the later (later-painted) cell', () => {
+    // (50, 25) sits exactly on the edge between cell 0 and cell 1; both
+    // bounds checks are inclusive, so the back-to-front scan must pick 1.
+    expect(cellAtPoint(quad, 50, 25)).toBe(1);
+    // (25, 50) sits on the edge between cell 0 and cell 2 → picks 2.
+    expect(cellAtPoint(quad, 25, 50)).toBe(2);
+    // (50, 50) is the four-way corner shared by all cells → picks the last, 3.
+    expect(cellAtPoint(quad, 50, 50)).toBe(3);
   });
 });

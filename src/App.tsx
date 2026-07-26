@@ -336,6 +336,25 @@ export default function App() {
   // 互換拖曳結束時置 true,讓緊接著在 .stage-area 上發生的那次 click(放開在灰邊)
   // 消耗掉這個旗標、不清空選取——pointerdown 的 preventDefault 擋不掉相容性 click。
   const swapJustEndedRef = useRef(false);
+  // 放開的位置若不在 .stage-area 底下(側欄、工具列、視窗外),上面那次 click
+  // 永遠不會發生,旗標會卡住吃掉使用者下一次真正的「點空白處取消選取」。
+  // 旗標只會在 pointerup/pointercancel 收尾時置 true,所以下一次 pointerdown
+  // 必定屬於全新的互動,在 capture 階段(搶在 React 的 handler 前)清掉它是安全的。
+  useEffect(() => {
+    const onPointerDown = () => {
+      swapJustEndedRef.current = false;
+    };
+    window.addEventListener('pointerdown', onPointerDown, { capture: true });
+    return () => window.removeEventListener('pointerdown', onPointerDown, { capture: true });
+  }, []);
+  // startCellSwap 的 pointerup/pointercancel handler 是拖曳開始那次 render 就
+  // 凍結的 closure,裡面直接讀到的 cellStates / layout.cells 是那次 render 的
+  // 舊陣列。拖曳途中 Ctrl+Z 能讓陣列變短,swapCells 收尾時要驗證 selected 的索引
+  // 對「現在」這一刻仍然有效,得靠這個 ref 拿最新長度,不能信任 closure 裡的舊值。
+  const liveCellCountRef = useRef({ cellStates: cellStates.length, layoutCells: layout.cells.length });
+  useEffect(() => {
+    liveCellCountRef.current = { cellStates: cellStates.length, layoutCells: layout.cells.length };
+  }, [cellStates.length, layout.cells.length]);
 
   const historyRef = useRef<{
     past: EditableState[];
@@ -749,8 +768,11 @@ export default function App() {
     );
     // 選取跟著照片走：使用者剛把內容丟到目標格，注意力也在那裡。
     // over 是拖曳開始時凍結的幾何算出來的索引，拖曳途中 Ctrl+Z 可能讓格子變少，
-    // 這裡要重新驗證 j 仍落在目前範圍內，無效就維持原本選取不動。
-    if (j >= 0 && j < cellStates.length && j < layout.cells.length) {
+    // 這裡要靠 liveCellCountRef 讀「現在」的長度重新驗證 j，不能用這個 closure
+    // 裡的 cellStates / layout.cells——它們是拖曳開始那次 render 的舊值，驗證不出
+    // 陣列已經變短，無效就維持原本選取不動。
+    const live = liveCellCountRef.current;
+    if (j >= 0 && j < live.cellStates && j < live.layoutCells) {
       setSelected([j]);
     }
   };

@@ -28,6 +28,8 @@ export function Dropzone({ onFiles, compact }: Props) {
       onDragLeave={() => setHover(false)}
       onDrop={(e) => {
         e.preventDefault();
+        // 外層 stage-area 也有 onDrop(onStageDrop),不擋會整批匯入兩次
+        e.stopPropagation();
         setHover(false);
         handleFiles(e.dataTransfer.files);
       }}

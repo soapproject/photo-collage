@@ -162,3 +162,13 @@ export function loadShapeStyle(): ShapeStyle {
 }
 
 export const saveShapeStyle = (style: ShapeStyle): void => save('shape-style', style);
+
+/* ── GIF 匯出上限(MB) ──────────────────────────────── */
+
+export const DEFAULT_GIF_MAX_MB = 10;
+
+export function loadGifMaxMB(): number {
+  return load('gif-max-mb', (raw) => (isNum(raw) && raw >= 1 && raw <= 200 ? raw : null), DEFAULT_GIF_MAX_MB);
+}
+
+export const saveGifMaxMB = (mb: number): void => save('gif-max-mb', mb);

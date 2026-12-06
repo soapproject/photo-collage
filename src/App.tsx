@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { exportStageToPngDataUrl } from './exportCanvas';
+import type { CellImage } from './exportCanvas';
+import { probeAnimation } from './animation';
+import { exportStageToGif, hasAnimatedCell } from './gifExport';
+import type { GifProgress } from './gifExport';
 import { Dropzone } from './components/Dropzone';
 import { LayoutPicker } from './components/LayoutPicker';
 import { PhotoCell } from './components/PhotoCell';
@@ -27,6 +31,8 @@ import {
   loadLayout,
   loadShapeStyle,
   loadUseOriginalAlways,
+  loadGifMaxMB,
+  saveGifMaxMB,
   saveCanvasConfig,
   saveCustomGrid,
   saveLayout,
@@ -152,7 +158,9 @@ async function loadPhoto(file: File): Promise<Photo> {
   const nh = img.naturalHeight;
   let src = fullSrc;
   const longest = Math.max(nw, nh);
-  if (longest > THUMB_MAX) {
+  // 動圖不做 JPEG 縮圖,否則預覽只剩第一幀
+  const animation = (await probeAnimation(file)) ?? undefined;
+  if (longest > THUMB_MAX && !animation) {
     const scale = THUMB_MAX / longest;
     const tw = Math.max(1, Math.round(nw * scale));
     const th = Math.max(1, Math.round(nh * scale));
@@ -175,8 +183,30 @@ async function loadPhoto(file: File): Promise<Photo> {
     name: file.name,
     naturalWidth: nw,
     naturalHeight: nh,
+    animation,
   };
 }
+
+/** 存檔:Tauri 走存檔對話框,瀏覽器(dev)走下載 */
+async function saveDataUrl(dataUrl: string, filename: string, command: 'save_png' | 'save_gif') {
+  if ('__TAURI_INTERNALS__' in window) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    return invoke<boolean>(command, { dataUrl, defaultName: filename });
+  }
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = filename;
+  a.click();
+  return true;
+}
+
+const blobToDataUrl = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result as string);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
 
 export default function App() {
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -192,6 +222,11 @@ export default function App() {
   usePersisted(config, saveCanvasConfig);
   usePersisted(layout, saveLayout);
   const [exporting, setExporting] = useState(false);
+  const [gifMaxMB, setGifMaxMB] = useState(loadGifMaxMB);
+  usePersisted(gifMaxMB, saveGifMaxMB);
+  const [gifProgress, setGifProgress] = useState<GifProgress | null>(null);
+  const [exportNote, setExportNote] = useState<string | null>(null);
+  const gifAbortRef = useRef<AbortController | null>(null);
   const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(
     null
   );
@@ -994,7 +1029,7 @@ export default function App() {
     if (!stageRef.current) return;
     setExporting(true);
     try {
-      const loadCellFullImage = async (idx: number): Promise<HTMLImageElement | null> => {
+      const loadCellFullImage = async (idx: number): Promise<CellImage | null> => {
         const cs = cellStates[idx];
         if (!cs?.photoId) return null;
         const photo = photoMap.get(cs.photoId);
@@ -1007,7 +1042,7 @@ export default function App() {
           fullImg.onload = () => resolve();
           fullImg.onerror = () => reject(new Error('failed to load full image'));
         });
-        return fullImg;
+        return { source: fullImg, width: fullImg.naturalWidth, height: fullImg.naturalHeight };
       };
       const dataUrl = await exportStageToPngDataUrl(
         stageRef.current,
@@ -1017,21 +1052,64 @@ export default function App() {
         config.height,
         loadCellFullImage
       );
-      const filename = `collage-${Date.now()}.png`;
-      const isTauri = '__TAURI_INTERNALS__' in window;
-      if (isTauri) {
-        const { invoke } = await import('@tauri-apps/api/core');
-        await invoke<boolean>('save_png', { dataUrl, defaultName: filename });
-      } else {
-        const a = document.createElement('a');
-        a.href = dataUrl;
-        a.download = filename;
-        a.click();
-      }
+      await saveDataUrl(dataUrl, `collage-${Date.now()}.png`, 'save_png');
     } catch (err) {
       console.error(err);
       alert('匯出失敗: ' + (err as Error).message);
     } finally {
+      setExporting(false);
+    }
+  };
+
+  const cellPhotos = useMemo(
+    () => cellStates.map((c) => (c.photoId ? photoMap.get(c.photoId) ?? null : null)),
+    [cellStates, photoMap]
+  );
+  const hasAnimated = hasAnimatedCell(cellPhotos);
+
+  const exportGif = async () => {
+    if (!stageRef.current) return;
+    const ctrl = new AbortController();
+    gifAbortRef.current = ctrl;
+    setExporting(true);
+    setExportNote(null);
+    try {
+      const result = await exportStageToGif({
+        stage: stageRef.current,
+        texts,
+        shapes,
+        width: config.width,
+        height: config.height,
+        cellPhotos,
+        limitBytes: gifMaxMB * 1024 * 1024,
+        onProgress: setGifProgress,
+        signal: ctrl.signal,
+      });
+      const blob = new Blob([result.data as BlobPart], { type: 'image/gif' });
+      const mb = (blob.size / 1024 / 1024).toFixed(1);
+      const summary = `${result.width}×${result.height} · ${mb} MB · ${result.frames} 幀 · ${(
+        result.totalMs / 1000
+      ).toFixed(1)} 秒${result.seamless ? '' : '(接縫處會跳一下)'}`;
+      if (import.meta.env.DEV) {
+        // 給自動化測試讀:匯出的實際位元組與摘要
+        (window as unknown as Record<string, unknown>).__photoCollageLastGif = { blob, ...result, summary };
+      }
+      const saved = await saveDataUrl(
+        await blobToDataUrl(blob),
+        `collage-${Date.now()}.gif`,
+        'save_gif'
+      );
+      if (saved) setExportNote(`已匯出 GIF:${summary}`);
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') {
+        setExportNote('已取消 GIF 匯出');
+      } else {
+        console.error(err);
+        alert('GIF 匯出失敗: ' + (err as Error).message);
+      }
+    } finally {
+      gifAbortRef.current = null;
+      setGifProgress(null);
       setExporting(false);
     }
   };
@@ -1055,6 +1133,24 @@ export default function App() {
           <div className="import-progress">
             <span className="import-spinner" />
             處理照片 {importProgress.done} / {importProgress.total}
+          </div>
+        )}
+        {gifProgress && (
+          <div className="import-progress">
+            <span className="import-spinner" />
+            GIF {gifProgress.phase === 'sample' ? '估算大小' : '壓縮'} · {gifProgress.width}×
+            {gifProgress.height} · 幀 {gifProgress.frame} / {gifProgress.totalFrames}
+            <button className="btn-link" onClick={() => gifAbortRef.current?.abort()}>
+              取消
+            </button>
+          </div>
+        )}
+        {exportNote && !gifProgress && (
+          <div className="import-progress">
+            {exportNote}
+            <button className="btn-link" onClick={() => setExportNote(null)} title="關閉">
+              ✕
+            </button>
           </div>
         )}
         <div className="topbar-spacer" />
@@ -1089,8 +1185,30 @@ export default function App() {
             (!cellStates.some((c) => c.photoId) && texts.length === 0 && shapes.length === 0)
           }
         >
-          {exporting ? '匯出中…' : '⤓ 匯出 PNG'}
+          {exporting && !gifProgress ? '匯出中…' : '⤓ 匯出 PNG'}
         </button>
+        {hasAnimated && (
+          <>
+            <label className="gif-limit" title="GIF 超過這個大小會自動縮小解析度(不跳幀)">
+              上限
+              <input
+                type="number"
+                min={1}
+                max={200}
+                step={1}
+                value={gifMaxMB}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  if (Number.isFinite(v) && v >= 1 && v <= 200) setGifMaxMB(v);
+                }}
+              />
+              MB
+            </label>
+            <button className="btn btn-primary" onClick={exportGif} disabled={exporting}>
+              {gifProgress ? 'GIF 匯出中…' : '⤓ 匯出 GIF'}
+            </button>
+          </>
+        )}
       </header>
 
       <div className="main">

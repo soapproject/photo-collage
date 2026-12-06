@@ -5,6 +5,8 @@ export type Photo = {
   name: string;
   naturalWidth: number;
   naturalHeight: number;
+  /** 多幀動圖(GIF / 動態 WebP / APNG)才有;每幀時長(ms,原始值) */
+  animation?: { frameDurations: number[] };
 };
 
 export type LayoutCell = {

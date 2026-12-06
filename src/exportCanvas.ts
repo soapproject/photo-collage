@@ -30,14 +30,36 @@ function parseShadowOffsets(boxShadow: string): { x: number; y: number; blur: nu
   return { x: nums[0] ?? 0, y: nums[1] ?? 0, blur: nums[2] ?? 0 };
 }
 
+/** 每格實際要畫的圖:原圖、或動圖在某一刻的幀 */
+export type CellImage = { source: CanvasImageSource; width: number; height: number };
+
+/** 回傳 null = 用預覽 DOM 上的 <img> 本身 */
+export type CellImageProvider = (cellIdx: number) => Promise<CellImage | null>;
+
 export async function exportStageToPngDataUrl(
   stage: HTMLElement,
   texts: TextItem[],
   shapes: ShapeItem[],
   outputWidth: number,
   outputHeight: number,
-  loadCellFullImage?: (cellIdx: number) => Promise<HTMLImageElement | null>
+  getCellImage?: CellImageProvider
 ): Promise<string> {
+  const canvas = await renderStageToCanvas(stage, texts, shapes, outputWidth, outputHeight, getCellImage);
+  return canvas.toDataURL('image/png');
+}
+
+/**
+ * 把預覽 DOM 照「畫布像素」重畫到 canvas。PNG 匯出畫一次;GIF 匯出每個時間點各畫一次,
+ * 透過 getCellImage 換上該時刻的幀。
+ */
+export async function renderStageToCanvas(
+  stage: HTMLElement,
+  texts: TextItem[],
+  shapes: ShapeItem[],
+  outputWidth: number,
+  outputHeight: number,
+  getCellImage?: CellImageProvider
+): Promise<HTMLCanvasElement> {
   const stageRect = stage.getBoundingClientRect();
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(outputWidth);
@@ -100,15 +122,15 @@ export async function exportStageToPngDataUrl(
 
     const img = cell.querySelector<HTMLImageElement>('img.cell-img');
     if (img && img.complete && img.naturalWidth > 0) {
-      const fullImg = loadCellFullImage ? await loadCellFullImage(cellIdx) : null;
-      const drawSource: HTMLImageElement = fullImg ?? img;
+      const override = getCellImage ? await getCellImage(cellIdx) : null;
+      const drawSource: CanvasImageSource = override?.source ?? img;
       const ir = img.getBoundingClientRect();
       const dx = ir.left - stageRect.left;
       const dy = ir.top - stageRect.top;
       const dw = ir.width;
       const dh = ir.height;
-      const nw = drawSource.naturalWidth;
-      const nh = drawSource.naturalHeight;
+      const nw = override?.width ?? img.naturalWidth;
+      const nh = override?.height ?? img.naturalHeight;
       const naturalRatio = nw / nh;
       const boxRatio = dw / dh;
 
@@ -165,7 +187,7 @@ export async function exportStageToPngDataUrl(
     drawTextItem(ctx, t, stageRect.width, stageRect.height);
   }
 
-  return canvas.toDataURL('image/png');
+  return canvas;
 }
 
 function drawShapeItem(

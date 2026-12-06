@@ -29,6 +29,7 @@ Tauri 2 + React 19 + TS 的 Windows 桌面拼貼工具。功能總覽與專案�
   全域調色盤 + Bayer 抖色在 worker(`gif.worker.ts` / `gifDither.ts`);先抽 8 幀試壓估大小再正式壓。
   設計與取捨見 `docs/superpowers/specs/2026-12-06-gif-export-design.md`。
   「超標時犧牲解析度、不跳幀不改節奏」是使用者明確的決定,不要改成降幀率。
+  匯出期間有全畫面遮罩 + capture 階段攔鍵盤(因為逐幀讀 DOM);新增快捷鍵或浮層時別繞過它。
 - **偏好設定**:`src/prefs.ts`,localStorage key `photo-gallery.<name>.v1`,載入時一律驗證 + 夾限。
   綁照片的東西(濾鏡、邊框)刻意不記。
 - **存檔**:前端把 data URL 交給 Rust 命令(`save_png` / `save_gif`,`src-tauri/src/lib.rs`)跳對話框寫檔;
@@ -39,7 +40,7 @@ Tauri 2 + React 19 + TS 的 Windows 桌面拼貼工具。功能總覽與專案�
 
 改匯出或互動相關的東西,用 dev server + 瀏覽器自動化實際跑一遍:
 
-1. `python scripts/make-test-gifs.py test-assets`:產生已知節奏 / 顏色的 GIF(`test-assets/` 已 gitignore,
+1. `python scripts/make-test-gifs.py test-assets`:產生已知節奏 / 顏色的 GIF、動態 WebP、APNG(`test-assets/` 已 gitignore,
    Vite 會直接 serve `/test-assets/...`)。需要 Pillow。真實素材可另抓公有領域 GIF 放同一夾。
 2. 匯入:chrome-devtools 的 `upload_file` 對 dropzone 無效(找不到 multiple input)。改在頁面內
    `fetch('/test-assets/x.gif')` → `new File` → `DataTransfer` → 對 `.dropzone` dispatch `drop` 事件。
@@ -50,6 +51,8 @@ Tauri 2 + React 19 + TS 的 Windows 桌面拼貼工具。功能總覽與專案�
      那次結果作廢,重跑即可。
    - `vite preview` 預設綁 `localhost` 不是 `127.0.0.1`。
    - 布局選擇會存 localStorage,換 isolatedContext 才是乾淨狀態。
+   - 測快捷鍵要對 `document.body` dispatch;直接對 `window` dispatch 會繞過 capture 攔截(真實按鍵不會)。
+   - 閒置時 dispatch Ctrl+Z 會真的復原匯入,後續步驟會找不到格子。
    - Tauri 存檔對話框無法自動化,`save_*` 命令只能靠 `cargo check` + 人工點一次。
 
 ## 慣例

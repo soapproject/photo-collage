@@ -225,6 +225,9 @@ export default function App() {
   const [gifMaxMB, setGifMaxMB] = useState(loadGifMaxMB);
   usePersisted(gifMaxMB, saveGifMaxMB);
   const [gifProgress, setGifProgress] = useState<GifProgress | null>(null);
+  // GIF 匯出會逐幀讀取預覽 DOM,期間必須鎖住所有編輯操作(含快捷鍵)
+  const [gifBusy, setGifBusy] = useState(false);
+  const [gifLimitDraft, setGifLimitDraft] = useState(String(gifMaxMB));
   const [exportNote, setExportNote] = useState<string | null>(null);
   const gifAbortRef = useRef<AbortController | null>(null);
   const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(
@@ -1071,6 +1074,7 @@ export default function App() {
     if (!stageRef.current) return;
     const ctrl = new AbortController();
     gifAbortRef.current = ctrl;
+    setGifBusy(true);
     setExporting(true);
     setExportNote(null);
     try {
@@ -1109,8 +1113,31 @@ export default function App() {
       }
     } finally {
       gifAbortRef.current = null;
+      setGifBusy(false);
       setGifProgress(null);
       setExporting(false);
+    }
+  };
+
+  // 匯出 GIF 期間攔下所有按鍵(capture 階段,搶在各快捷鍵 handler 前);Esc = 取消
+  useEffect(() => {
+    if (!gifBusy) return;
+    const block = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.key === 'Escape') gifAbortRef.current?.abort();
+    };
+    window.addEventListener('keydown', block, { capture: true });
+    return () => window.removeEventListener('keydown', block, { capture: true });
+  }, [gifBusy]);
+
+  const commitGifLimit = () => {
+    const v = Number(gifLimitDraft);
+    if (Number.isFinite(v) && v >= 1 && v <= 200) {
+      setGifMaxMB(v);
+      setGifLimitDraft(String(v));
+    } else {
+      setGifLimitDraft(String(gifMaxMB));
     }
   };
 
@@ -1123,6 +1150,22 @@ export default function App() {
 
   return (
     <div className="app">
+      {gifBusy && (
+        // 蓋住整個 app:匯出逐幀讀 DOM,期間任何拖曳 / 縮放 / 改版型都會讓幀不一致
+        <div className="export-blocker">
+          <div className="export-blocker-panel import-progress">
+            <span className="import-spinner" />
+            {!gifProgress || gifProgress.phase === 'palette'
+              ? 'GIF 準備調色盤…'
+              : `GIF ${gifProgress.phase === 'sample' ? '估算大小' : '壓縮'} · ${gifProgress.width}×${
+                  gifProgress.height
+                } · 幀 ${gifProgress.frame} / ${gifProgress.totalFrames}`}
+            <button className="btn-link" onClick={() => gifAbortRef.current?.abort()}>
+              取消 (Esc)
+            </button>
+          </div>
+        </div>
+      )}
       <header className="topbar">
         <div className="brand">
           <span className="brand-dot" />
@@ -1135,17 +1178,7 @@ export default function App() {
             處理照片 {importProgress.done} / {importProgress.total}
           </div>
         )}
-        {gifProgress && (
-          <div className="import-progress">
-            <span className="import-spinner" />
-            GIF {gifProgress.phase === 'sample' ? '估算大小' : '壓縮'} · {gifProgress.width}×
-            {gifProgress.height} · 幀 {gifProgress.frame} / {gifProgress.totalFrames}
-            <button className="btn-link" onClick={() => gifAbortRef.current?.abort()}>
-              取消
-            </button>
-          </div>
-        )}
-        {exportNote && !gifProgress && (
+        {exportNote && !gifBusy && (
           <div className="import-progress">
             {exportNote}
             <button className="btn-link" onClick={() => setExportNote(null)} title="關閉">
@@ -1185,7 +1218,7 @@ export default function App() {
             (!cellStates.some((c) => c.photoId) && texts.length === 0 && shapes.length === 0)
           }
         >
-          {exporting && !gifProgress ? '匯出中…' : '⤓ 匯出 PNG'}
+          {exporting && !gifBusy ? '匯出中…' : '⤓ 匯出 PNG'}
         </button>
         {hasAnimated && (
           <>
@@ -1196,16 +1229,17 @@ export default function App() {
                 min={1}
                 max={200}
                 step={1}
-                value={gifMaxMB}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  if (Number.isFinite(v) && v >= 1 && v <= 200) setGifMaxMB(v);
+                value={gifLimitDraft}
+                onChange={(e) => setGifLimitDraft(e.target.value)}
+                onBlur={commitGifLimit}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
                 }}
               />
               MB
             </label>
             <button className="btn btn-primary" onClick={exportGif} disabled={exporting}>
-              {gifProgress ? 'GIF 匯出中…' : '⤓ 匯出 GIF'}
+              {gifBusy ? 'GIF 匯出中…' : '⤓ 匯出 GIF'}
             </button>
           </>
         )}

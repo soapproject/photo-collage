@@ -23,8 +23,8 @@ const PALETTE_FRAMES = 16;
 const PALETTE_LONG_SIDE = 320;
 
 export type GifProgress = {
-  /** sample = 抽樣估算大小;encode = 正式壓 */
-  phase: 'sample' | 'encode';
+  /** palette = 算調色盤;sample = 抽樣估算大小;encode = 正式壓 */
+  phase: 'palette' | 'sample' | 'encode';
   round: number; frame: number; totalFrames: number; width: number; height: number };
 
 export type GifResult = {
@@ -55,6 +55,7 @@ type Args = {
 class GifWorker {
   private worker = new Worker(new URL('./gif.worker.ts', import.meta.url), { type: 'module' });
   private pending: { resolve: (m: GifWorkerOut) => void; reject: (e: unknown) => void } | null = null;
+  private terminated = false;
 
   constructor() {
     this.worker.onmessage = (e: MessageEvent<GifWorkerOut>) => {
@@ -71,6 +72,11 @@ class GifWorker {
 
   private request(msg: GifWorkerIn, transfer: Transferable[] = []): Promise<GifWorkerOut> {
     return new Promise((resolve, reject) => {
+      // 已終止的 worker 不會回覆;不擋的話 await 會永遠卡住(取消剛好落在主執行緒合成時)
+      if (this.terminated) {
+        reject(new DOMException('已取消', 'AbortError'));
+        return;
+      }
       this.pending = { resolve, reject };
       this.worker.postMessage(msg, transfer);
     });
@@ -84,6 +90,7 @@ class GifWorker {
   }
 
   start(palette: Palette) {
+    if (this.terminated) throw new DOMException('已取消', 'AbortError');
     this.worker.postMessage({ type: 'start', palette } satisfies GifWorkerIn);
   }
 
@@ -104,6 +111,7 @@ class GifWorker {
   }
 
   terminate() {
+    this.terminated = true;
     this.worker.terminate();
     this.pending?.reject(new DOMException('已取消', 'AbortError'));
     this.pending = null;
@@ -182,6 +190,7 @@ export async function exportStageToGif(args: Args): Promise<GifResult> {
           throwIfAborted();
           onProgress?.({ phase, round, frame: i + 1, totalFrames: frameNos.length, width: w, height: h });
           const img = await renderFrame(frameNos[i], w, h);
+          throwIfAborted();
           bytes = await worker.frame(img, timeline.frames[frameNos[i]].delay);
           if (stopOverBytes != null && bytes > stopOverBytes && i + 1 < frameNos.length) {
             return { data: null, estimate: (bytes * timeline.frames.length) / (i + 1) };
@@ -206,11 +215,14 @@ export async function exportStageToGif(args: Args): Promise<GifResult> {
       for (let i = 0; i < n; i++) {
         throwIfAborted();
         const img = await renderFrame(Math.floor(((i + 0.5) * total) / n), pw, ph);
+        throwIfAborted();
         all.set(img.data, i * pw * ph * 4);
       }
+      throwIfAborted();
       const worker = new GifWorker();
       active.worker = worker;
       try {
+        onProgress?.({ phase: 'palette', round: 0, frame: n, totalFrames: n, width: pw, height: ph });
         return await worker.palette(all);
       } finally {
         worker.terminate();
@@ -218,16 +230,22 @@ export async function exportStageToGif(args: Args): Promise<GifResult> {
       }
     })();
 
+    function scale0() {
+      return Math.min(1, GIF_MAX_LONG_SIDE / Math.max(width, height));
+    }
     const dims = (s: number) => ({
       w: Math.max(1, Math.round(width * s)),
       h: Math.max(1, Math.round(height * s)),
     });
-    const tooSmall = (s: number) => {
-      const { w, h } = dims(s);
-      return Math.max(w, h) < GIF_MIN_LONG_SIDE;
+    // 最小縮放:長邊剛好 GIF_MIN_LONG_SIDE。估算跳到更小時先夾在這裡試一次,真的還超標才放棄
+    const minScale = Math.min(scale0(), GIF_MIN_LONG_SIDE / Math.max(width, height));
+    /** 下一個縮放;已經在最小值還超標 → null(放棄) */
+    const shrink = (s: number, estimate: number): number | null => {
+      if (s <= minScale + 1e-9) return null;
+      return Math.max(minScale, nextScale(s, estimate, limitBytes));
     };
 
-    let scale = Math.min(1, GIF_MAX_LONG_SIDE / Math.max(width, height));
+    let scale: number | null = scale0();
     let round = 0;
 
     // 1) 抽樣試壓:均勻取幾幀估總大小,先把縮放調到位,避免整輪壓完才發現超標
@@ -235,16 +253,16 @@ export async function exportStageToGif(args: Args): Promise<GifResult> {
       const sample = Array.from({ length: SAMPLE_FRAMES }, (_, i) =>
         Math.floor(((i + 0.5) * total) / SAMPLE_FRAMES)
       );
-      for (let k = 0; k < MAX_SAMPLE_ROUNDS && !tooSmall(scale); k++) {
+      for (let k = 0; k < MAX_SAMPLE_ROUNDS && scale != null; k++) {
         const { w, h } = dims(scale);
         const { estimate } = await encode(sample, w, h, ++round, 'sample');
         if (estimate <= limitBytes) break;
-        scale = nextScale(scale, estimate, limitBytes);
+        scale = shrink(scale, estimate);
       }
     }
 
     // 2) 正式壓整條時間軸;估錯而超標就再縮一次重壓
-    for (let k = 0; k < MAX_ROUNDS && !tooSmall(scale); k++) {
+    for (let k = 0; k < MAX_ROUNDS && scale != null; k++) {
       const { w, h } = dims(scale);
       const all = Array.from({ length: total }, (_, i) => i);
       const { data, estimate } = await encode(all, w, h, ++round, 'encode', limitBytes);
@@ -258,7 +276,7 @@ export async function exportStageToGif(args: Args): Promise<GifResult> {
           seamless: timeline.seamless,
         };
       }
-      scale = nextScale(scale, estimate, limitBytes);
+      scale = shrink(scale, estimate);
     }
     throw new GifTooLargeError('內容太長或太花,縮小解析度後仍超過上限。請提高上限,或減少動圖。');
   } finally {

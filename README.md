@@ -49,6 +49,12 @@
 - **記住上次設定** — 畫布(比例 / 寬高 / 間距 / 圓角 / 背景)、版型(含手動拖過的格子幾何)、
   自訂格線欄列、「全部顯示原圖」、圖形樣式,關掉重開直接接續,不用每次重調
 - **PNG 匯出** — 走 Tauri 存檔對話框,直接照畫布尺寸輸出
+- **GIF 匯出(動圖)** — 格子裡有 GIF / 動態 WebP / APNG 時出現「⤓ 匯出 GIF」:
+  - 每個動圖照**自己原本的節奏**播,靜態照片停在畫面上;總長取各動圖循環的最小公倍數,
+    整圈收尾不跳(超過 15 秒則用最長那個,會標示接縫處會跳一下)
+  - 設定**檔案大小上限**(預設 10 MB),超過就自動縮解析度重壓 — 只縮尺寸,不跳幀、不改節奏
+  - 全域調色盤 + 有序抖色:漸層不出現色帶、靜態區不閃爍
+  - 匯出中可取消,完成後顯示實際尺寸 / 大小 / 幀數 / 秒數
 
 > 設定存在 localStorage。Tauri 的 WebView2 以 bundle identifier 為 key 保留資料,
 > 所以桌面版重開也還在;`tauri dev` 與打包版是不同 origin,兩邊各自獨立。
@@ -90,6 +96,7 @@ npm run tauri:build
 | Desktop 殼 | Tauri 2(Rust) |
 | 前端 | React 19 + TypeScript + Vite 8 |
 | 匯出 | Canvas 2D API(自寫 exporter,不依賴 html-to-image) |
+| 動圖 | WebCodecs `ImageDecoder` 拆幀 + `gifenc`(Web Worker 編碼) |
 | 檔案存取 | tauri-plugin-dialog + 自訂 Rust 命令(base64 解碼 + std::fs::write) |
 | 圖示 | @resvg/resvg-js 渲 SVG → tauri icon 生整套 |
 
@@ -110,7 +117,12 @@ photo-collage/
 │  ├─ textStyle.test.ts          漸層角度、圖層順序、縮放的單元測試
 │  ├─ textPresets.ts             25 組文字樣式預設集
 │  ├─ fonts.css                  內建 OFL 字型的 @font-face
-│  ├─ exportCanvas.ts            Canvas 匯出器(照片 / 變形 / 文字)
+│  ├─ exportCanvas.ts            Canvas 匯出器(照片 / 變形 / 文字);PNG 與 GIF 共用
+│  ├─ animation.ts               動圖偵測 + 按需取幀(ImageDecoder)
+│  ├─ gifTimeline.ts             多動圖合成時間軸(LCM / 換幀點合併)+ 測試
+│  ├─ gifExport.ts               GIF 匯出流程(調色盤 / 抽樣估大小 / 縮解析度重壓)
+│  ├─ gif.worker.ts              GIF 編碼 worker(gifenc)
+│  ├─ gifDither.ts               Bayer 有序抖色 + 測試
 │  └─ components/
 │     ├─ PhotoCell.tsx           單格 pan/zoom/crop/旋轉/翻轉/resize
 │     ├─ LayoutPicker.tsx        版型 thumbnails
@@ -126,7 +138,9 @@ photo-collage/
 │  ├─ icons/                     Windows / macOS / iOS / Android 整套
 │  └─ src/
 │     ├─ main.rs
-│     └─ lib.rs                  save_png 命令
+│     └─ lib.rs                  save_png / save_gif 命令
+├─ scripts/
+│  └─ make-test-gifs.py          產生 GIF 匯出自測素材(輸出到 test-assets/,不進版控)
 ├─ public/
 │  ├─ favicon.svg                Tab icon (master,也是 Tauri icon 的源檔)
 │  └─ fonts/                     內建 OFL 字型 + OFL.txt 授權說明

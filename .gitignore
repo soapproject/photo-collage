@@ -35,3 +35,6 @@ icon-1024.png
 
 # Claude Code local
 .claude/
+
+# 自測素材(scripts/make-test-gifs.py 產生 / 外部下載),不進版控
+test-assets/
